@@ -1,0 +1,17 @@
+import json
+
+from . import config
+
+DEFAULTS = {"debug": False, "window_title": "", "interval_ms": 1000}
+
+
+def load():
+    try:
+        return {**DEFAULTS, **json.loads(config.SETTINGS_PATH.read_text(encoding="utf-8"))}
+    except (OSError, ValueError):
+        return dict(DEFAULTS)
+
+
+def save(values):
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    config.SETTINGS_PATH.write_text(json.dumps(values, ensure_ascii=False), encoding="utf-8")
