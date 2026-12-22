@@ -1,0 +1,9 @@
+{
+  "name": "Green_Medical_1",
+  "items": {
+    "medications": 10,
+    "ophthalmoscope": 1,
+    "vial-with-vaccine": 1,
+    "vial-with-supplements": 1
+  }
+}

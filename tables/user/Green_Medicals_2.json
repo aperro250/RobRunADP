@@ -1,0 +1,9 @@
+{
+  "name": "Green_Medicals_2",
+  "items": {
+    "medications": 10,
+    "thermometer": 1,
+    "vial-with-illegal-drug": 1,
+    "burex-condoms": 1
+  }
+}
