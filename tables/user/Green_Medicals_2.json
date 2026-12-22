@@ -1,5 +1,6 @@
 {
   "name": "Green_Medicals_2",
+  "rarity": 2,
   "items": {
     "medications": 10,
     "thermometer": 1,

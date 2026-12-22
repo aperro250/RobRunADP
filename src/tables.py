@@ -1,4 +1,5 @@
-"""Таблицы отслеживания: JSON-файл {"name": ..., "items": {slug: количество}}.
+"""Таблицы отслеживания: JSON {"name": ..., "rarity": 1-6, "items": {slug: количество}}.
+Имя хранится внутри файла и может отличаться от имени файла.
 Ключ slug одинаков на всех компьютерах, поэтому файлы можно переносить."""
 import json
 import re
@@ -15,17 +16,33 @@ def list_tables():
     return result
 
 
-def load(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+def read(path):
+    """Читает таблицу; недостающие поля заменяет значениями по умолчанию."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        "name": data.get("name") or path.stem,
+        "rarity": data.get("rarity", 1),
+        "items": data.get("items", {}),
+    }
 
 
-def save_user(name, items):
-    """Всегда пишет в пользовательскую папку."""
-    filename = re.sub(r'[<>:"/\\|?*]', "_", name).strip(" .")
-    if not filename:
-        raise ValueError("Пустое название таблицы")
+def _free_path(stem):
+    stem = re.sub(r'[<>:"/\\|?*]', "_", stem).strip(" .")
+    if not stem:
+        raise ValueError("empty name")
+    path, n = config.USER_TABLES / f"{stem}.json", 2
+    while path.exists():
+        path = config.USER_TABLES / f"{stem}_{n}.json"
+        n += 1
+    return path
+
+
+def save_user(name, items, rarity=1, path=None):
+    """Пользовательская таблица остаётся в своём файле. Новая или встроенная
+    сохраняется в user/ под новым именем файла. Возвращает путь файла."""
     config.USER_TABLES.mkdir(parents=True, exist_ok=True)
-    path = config.USER_TABLES / f"{filename}.json"
-    text = json.dumps({"name": name, "items": items}, ensure_ascii=False, indent=2)
+    if path is None or path.parent != config.USER_TABLES:
+        path = _free_path(path.stem if path else name)
+    text = json.dumps({"name": name, "rarity": rarity, "items": items}, ensure_ascii=False, indent=2)
     path.write_text(text, encoding="utf-8")
     return path

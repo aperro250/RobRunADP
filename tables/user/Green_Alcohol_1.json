@@ -1,5 +1,6 @@
 {
-  "name": "Green_Alcohol_1.table",
+  "name": "Alcohol_1",
+  "rarity": 2,
   "items": {
     "alcohol": 10,
     "fine-wine-bottle": 1,

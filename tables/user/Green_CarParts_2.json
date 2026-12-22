@@ -1,5 +1,6 @@
 {
   "name": "Green_CarParts_2",
+  "rarity": 2,
   "items": {
     "car-parts": 10,
     "spark-plugs": 1,

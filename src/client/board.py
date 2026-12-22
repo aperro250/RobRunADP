@@ -4,6 +4,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QScrollArea, QWidget
 
 from .. import config, database
+from ..i18n import type_name
 
 CARD_W, CARD_H, GAP, HEAD = 128, 136, 10, 34
 DEBUG_H = 34  # отдельное место под ID и slug
@@ -74,7 +75,7 @@ class Canvas(QWidget):
             p.drawRoundedRect(rect, 8, 8)
             p.setFont(bold)
             p.setPen(QColor("#e8eaf0"))
-            p.drawText(rect.adjusted(12, 0, -12, 0), Qt.AlignVCenter, kind)
+            p.drawText(rect.adjusted(12, 0, -12, 0), Qt.AlignVCenter, type_name(kind))
             p.setPen(QColor("#6d7484"))
             p.drawText(rect.adjusted(12, 0, -12, 0), Qt.AlignVCenter | Qt.AlignRight, str(count))
         for rect, item in self.cards:
@@ -144,3 +145,7 @@ class Board(QScrollArea):
     def set_debug(self, debug):
         self.canvas.debug = debug
         self.canvas.relayout()
+
+    def set_empty_text(self, text):
+        self.canvas.empty = text
+        self.canvas.update()

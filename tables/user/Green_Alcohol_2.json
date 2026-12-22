@@ -1,5 +1,6 @@
 {
-  "name": "Green_Alcohol_2",
+  "name": "Alcohol_2",
+  "rarity": 2,
   "items": {
     "alcohol": 10,
     "black-pirate-bottle": 1,

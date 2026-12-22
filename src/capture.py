@@ -1,13 +1,16 @@
-"""Снимок одного окна (Windows). Процесс игры не читается."""
+"""Источники кадров: окно игры (Windows) или тестовые картинки (любая ОС)."""
 import ctypes
 import sys
 from ctypes import wintypes
+from pathlib import Path
 
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
+
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 
 def list_windows():
-    """{заголовок: hwnd} для видимых окон."""
+    """{заголовок: hwnd} для видимых окон. На других ОС пусто."""
     windows = {}
     if sys.platform != "win32":
         return windows
@@ -26,9 +29,31 @@ def list_windows():
     return windows
 
 
-def grab(title):
-    """Картинка окна или None, если окно не найдено или свёрнуто."""
-    hwnd = list_windows().get(title)
-    if hwnd is None or ctypes.windll.user32.IsIconic(wintypes.HWND(hwnd)):
-        return None
-    return ImageGrab.grab(window=hwnd)
+class WindowSource:
+    """Снимок одного окна. Процесс игры не читается."""
+
+    def __init__(self, title):
+        self.title = title
+
+    def grab(self):
+        hwnd = list_windows().get(self.title)
+        if hwnd is None or ctypes.windll.user32.IsIconic(wintypes.HWND(hwnd)):
+            return None
+        return ImageGrab.grab(window=hwnd)
+
+
+class ImageSource:
+    """Файл или папка с картинками. Из папки кадры идут по очереди, последний повторяется."""
+
+    def __init__(self, path):
+        path = Path(path)
+        self.files = sorted(p for p in path.iterdir() if p.suffix.lower() in IMAGE_TYPES) \
+            if path.is_dir() else [path]
+        if not self.files:
+            raise FileNotFoundError(path)
+        self.position = 0
+
+    def grab(self):
+        frame = Image.open(self.files[self.position]).convert("RGB")
+        self.position = min(self.position + 1, len(self.files) - 1)
+        return frame

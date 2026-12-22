@@ -1,5 +1,6 @@
 {
   "name": "Green_Medical_1",
+  "rarity": 2,
   "items": {
     "medications": 10,
     "ophthalmoscope": 1,
