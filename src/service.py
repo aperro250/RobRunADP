@@ -14,14 +14,16 @@ from .recognition import Matcher, load_template
 
 
 class MonitorService:
-    def __init__(self, on_status=None, on_found=None):
+    def __init__(self, on_status=None, on_found=None, on_hits=None):
         self.on_status = on_status or (lambda text: None)
+        self.on_hits = on_hits or (lambda payload: None)  # данные для подсветки поверх игры
         self.on_found = on_found or self.print_found
         self.lock = threading.Lock()
         self.tables = {}      # ключ -> {"name", "rarity", "items"}
         self.templates = {}   # slug -> Template, только для отслеживаемых
         self.dirty = False    # набор таблиц изменился: кадр нужно проверить заново
-        self.matcher = Matcher()
+        self.quality = "fast"   # fast / half / native, см. recognition.py
+        self.matcher = Matcher(self.quality)
         self.stop_event = threading.Event()
         self.thread = None
 
@@ -61,15 +63,19 @@ class MonitorService:
         if self.thread:
             self.thread.join(timeout=5)
         self.thread = None
+        self.on_hits({"size": (1, 1), "hits": []})
 
     def loop(self, source):
         previous, delay, visible = None, config.SCAN_INTERVAL, {}
         black_reported = False
         while not self.stop_event.wait(delay):
             try:
+                if self.matcher.quality != self.quality:  # качество сменили в настройках
+                    self.matcher, previous = Matcher(self.quality), None
                 frame = source.grab()
                 if frame is None:
                     self.on_status(tr("no_frame"))
+                    self.on_hits({"size": (1, 1), "hits": []})
                     delay = config.IDLE_MAX_INTERVAL
                     continue
                 if not black_reported and frame.convert("L").getextrema()[1] == 0:
@@ -85,19 +91,32 @@ class MonitorService:
                     continue
                 previous = thumb
                 if not templates:
+                    self.on_hits({"size": (1, 1), "hits": []})
                     delay = config.SCAN_INTERVAL
                     continue
                 started = time.perf_counter()
                 hits = self.matcher.find(frame, templates)
                 took = time.perf_counter() - started
                 self.on_status(tr("scan", took, len(hits)))
-                self.report(hits, tables, visible, {t.slug: t.name for t in templates})
+                names = {t.slug: t.name for t in templates}
+                self.report(hits, tables, visible, names)
+                self.on_hits(self.highlight_payload(frame, hits, tables, names))
                 delay = config.SCAN_INTERVAL if hits else min(max(delay * 1.5, config.SCAN_INTERVAL),
                                                               config.IDLE_MAX_INTERVAL)
                 delay = max(delay, took * (1 / config.CPU_DUTY - 1))  # потолок нагрузки
             except Exception as error:
                 self.on_status(tr("scan_error", error))
                 delay = config.IDLE_MAX_INTERVAL
+
+    @staticmethod
+    def highlight_payload(frame, hits, tables, names):
+        """Прямоугольники находок в пикселях кадра; цвет - по высшей редкости таблиц с предметом."""
+        shapes = []
+        for hit in hits:
+            rarities = [t["rarity"] for t in tables.values() if hit.slug in t["items"]]
+            shapes.append({"x": hit.x, "y": hit.y, "w": hit.w, "h": hit.h, "name": names[hit.slug],
+                           "color": config.RARITY_COLORS.get(max(rarities, default=1), "#ffffff")})
+        return {"size": frame.size, "hits": shapes}
 
     def report(self, hits, tables, visible, names):
         counts = {}
@@ -122,8 +141,10 @@ def main():
     parser.add_argument("--image", required=True, help="картинка или папка с картинками")
     parser.add_argument("--table", action="append", required=True, help="JSON таблицы")
     parser.add_argument("--seconds", type=float, default=10)
+    parser.add_argument("--quality", choices=("fast", "half", "native"), default="fast")
     args = parser.parse_args()
     service = MonitorService(on_status=print)
+    service.quality = args.quality
     from pathlib import Path
     service.set_tables({p: table_files.read(Path(p)) for p in args.table})
     service.start(capture.ImageSource(args.image))

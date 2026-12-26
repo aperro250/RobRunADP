@@ -11,6 +11,7 @@ from .. import capture, config, i18n, service, settings, tables, update_assests
 from ..i18n import tr
 from .board import Board, load_items
 from .editor import Editor, rarity_icon
+from .overlay import Overlay
 
 
 class UpdateWorker(QThread):
@@ -29,6 +30,7 @@ class UpdateWorker(QThread):
 
 class MainWindow(QMainWindow):
     status_signal = Signal(str)  # сервис работает в другом потоке
+    hits_signal = Signal(object)
 
     def __init__(self):
         super().__init__()
@@ -37,7 +39,9 @@ class MainWindow(QMainWindow):
         language = self.options["language"] or (
             "ru" if QLocale.system().name().startswith("ru") else "en")
         i18n.current = language if language in i18n.LANGS else "en"
-        self.service = service.MonitorService(on_status=self.status_signal.emit)
+        self.service = service.MonitorService(on_status=self.status_signal.emit, on_hits=self.hits_signal.emit)
+        self.overlay, self.source = Overlay(), None
+        self.service.quality = self.options["quality"]
         self.worker = self.dialog = None
         self.buttons = {}
 
@@ -75,6 +79,7 @@ class MainWindow(QMainWindow):
 
         self.table_list.itemChanged.connect(lambda _: self.apply_tracking())
         self.status_signal.connect(self.status.setText)
+        self.hits_signal.connect(self.overlay.set_hits)
         self.refresh_windows()
         self.retranslate()
         self.reload_tables()
@@ -205,11 +210,22 @@ class MainWindow(QMainWindow):
                 return
             self.service.set_tables(checked)
             self.service.start(source)
+            self.source = source
             self.window_combo.setEnabled(False)
+        self.sync_overlay()
         self.retranslate()
+
+    def sync_overlay(self):
+        """Подсветка включена, только пока работает сервис и она не выключена в настройках."""
+        if self.service.running and self.options["overlay"]:
+            if self.overlay.source is not self.source:
+                self.overlay.attach(self.source, preview=isinstance(self.source, capture.ImageSource))
+        else:
+            self.overlay.detach()
 
     def closeEvent(self, event):
         self.service.stop()
+        self.overlay.detach()
         super().closeEvent(event)
 
     # ---------- обновление данных ----------
@@ -254,6 +270,12 @@ class MainWindow(QMainWindow):
         for code, title in i18n.LANGS.items():
             language.addItem(title, code)
         language.setCurrentIndex(language.findData(i18n.current))
+        quality = QComboBox()
+        for mode in ("fast", "half", "native"):
+            quality.addItem(tr("q_" + mode), mode)
+        quality.setCurrentIndex(max(0, quality.findData(self.options["quality"])))
+        overlay = QCheckBox(tr("overlay"))
+        overlay.setChecked(self.options["overlay"])
         debug = QCheckBox(tr("debug"))
         debug.setChecked(self.options["debug"])
         test_path = QLineEdit(self.options["test_path"], minimumWidth=320)
@@ -267,15 +289,19 @@ class MainWindow(QMainWindow):
         ok.clicked.connect(dialog.accept)
         form = QFormLayout(dialog)
         form.addRow(tr("language"), language)
+        form.addRow(tr("quality"), quality)
+        form.addRow(overlay)
         form.addRow(debug)
         form.addRow(tr("test_path"), test_row)
         form.addRow(ok)
-        debug.toggled.connect(lambda on: form.setRowVisible(2, on))
-        form.setRowVisible(2, debug.isChecked())
+        debug.toggled.connect(lambda on: form.setRowVisible(4, on))
+        form.setRowVisible(4, debug.isChecked())
         if dialog.exec():
             i18n.current = language.currentData()
-            self.options.update(language=i18n.current, debug=debug.isChecked(),
-                                test_path=test_path.text().strip())
+            self.options.update(language=i18n.current, quality=quality.currentData(), overlay=overlay.isChecked(),
+                                debug=debug.isChecked(), test_path=test_path.text().strip())
             settings.save(self.options)
+            self.service.quality = self.options["quality"]
+            self.sync_overlay()
             self.retranslate()
             self.reload_tables()

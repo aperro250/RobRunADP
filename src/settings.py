@@ -2,7 +2,7 @@ import json
 
 from . import config
 
-DEFAULTS = {"language": None, "debug": False, "window_title": "", "tracked": [], "test_path": "", "interval_ms": 1000}
+DEFAULTS = {"language": None, "debug": False, "quality": "fast", "overlay": True, "window_title": "", "tracked": [], "test_path": "", "interval_ms": 1000}
 
 
 def load():
